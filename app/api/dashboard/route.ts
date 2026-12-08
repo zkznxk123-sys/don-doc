@@ -8,7 +8,7 @@ import { aggregateMonthlyCashflow } from '@/lib/cashflow-calc'
 import { computeBudgetSummary } from '@/lib/budget-calc'
 import { computeWealthSummary } from '@/lib/networth-calc'
 import { loadWealthAccounts } from '@/lib/actions/_wealth-accounts'
-import { computeTransactionMask } from '@/lib/transaction-mask'
+import { buildMaskedTransactions } from '@/lib/dashboard-tx-calc'
 
 /**
  * GET /api/dashboard?month=YYYY-MM
@@ -124,43 +124,8 @@ export async function GET(req: NextRequest) {
     const sortedAssets = wealthSummary.sortedAssets.map(({ realEstateDetail: _realEstateDetail, ...rest }) => rest)
     const sortedLiabilities = wealthSummary.sortedLiabilities.map(({ realEstateDetail: _realEstateDetail, ...rest }) => rest)
 
-    // ━━━ 거래 내역 마스킹 (transactions/list 로직) ━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    let txTotalIncome = 0
-    let txTotalExpense = 0
-
-    const maskedTransactions = monthTransactions.map((tx) => {
-      const isOwner = tx.userId === userId
-      const shareLevel = tx.account.shareLevel
-      const hasSubItems = tx.subItems.length > 0
-      const mask = computeTransactionMask({ isOwner, shareLevel, visibility: tx.visibility, amount: tx.amount })
-
-      if (mask.excluded) return null
-
-      if (!tx.isExcluded && !tx.excludeFromBudget) {
-        const amounts = hasSubItems
-          ? tx.subItems.filter(s => !s.isExcluded && !s.excludeFromBudget).map(s => s.amount)
-          : [tx.amount]
-        for (const amt of amounts) {
-          if (amt > 0) txTotalIncome += amt
-          else txTotalExpense += Math.abs(amt)
-        }
-      }
-
-      return {
-        id: tx.id, amount: tx.amount,
-        date: tx.date.toISOString(),
-        description: mask.shouldMask ? mask.maskedDescription : tx.description,
-        category: mask.shouldMask ? '개인' : tx.category,
-        visibility: tx.visibility,
-        isExcluded: tx.isExcluded,
-        excludeFromBudget: tx.excludeFromBudget,
-        userId: tx.userId,
-        userName: mask.shouldMask ? null : tx.user.name,
-        isMasked: mask.shouldMask,
-        accountId: tx.accountId,
-        subItems: mask.shouldMask ? [] : tx.subItems,
-      }
-    }).filter(Boolean)
+    // ━━━ 거래 내역 마스킹 + 합계 (transactions/list 로직 — lib/dashboard-tx-calc.ts) ━━━
+    const { list: maskedTransactions, summary: txSummary } = buildMaskedTransactions(monthTransactions, userId)
 
     // ━━━ 현금흐름 집계 (stats/cashflow 로직) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     const cashflowData = aggregateMonthlyCashflow(cashflowTransactions, cashflowMonths, now)
@@ -196,7 +161,7 @@ export async function GET(req: NextRequest) {
       // transactions
       transactions: {
         list: maskedTransactions,
-        summary: { income: txTotalIncome, expense: txTotalExpense, savings: txTotalIncome - txTotalExpense },
+        summary: txSummary,
       },
 
       // cashflow
