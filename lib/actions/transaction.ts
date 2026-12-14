@@ -101,14 +101,9 @@ export async function getFamilyTransactions(
 }
 
 /**
- * 권한 체크 헬퍼
- * - 본인 거래: 항상 허용
- * - CFO: 공용(isShared) 계좌의 거래만 허용
- */
-/**
  * 거래를 수정하는 Server Action
- * - 잔액 delta 반영: account.balance += (newAmount - oldAmount)
- * - 계좌가 변경되면 구/신 계좌 모두 반영
+ * - 권한: 본인 거래는 항상, CFO는 공용(isShared) 계좌의 거래만 (canManageTransaction)
+ * - 잔액은 건드리지 않음 — 뱅샐현황 업로드·자산 페이지 직접 수정에서만 관리
  */
 export async function updateTransaction(
   userId: string,
@@ -162,7 +157,7 @@ export async function updateTransaction(
 
 /**
  * 거래를 삭제하는 Server Action
- * - 잔액 복원: account.balance -= amount (지출이면 +, 수입이면 -)
+ * - 잔액은 건드리지 않음 — 뱅샐현황 업로드·자산 페이지 직접 수정에서만 관리
  */
 export async function deleteTransaction(
   userId: string,
@@ -197,16 +192,14 @@ export interface BulkUpdateItem {
   category?: string
   categoryId?: string   // 편집모드에서 카테고리 변경 시 함께 전달 → 학습(가맹점→카테고리) 저장
   isExcluded?: boolean
-  excludeFromBudget?: boolean
   description?: string
-  /** amount 변경 시 연결 계좌 잔액 delta 자동 보정 */
   amount?: number
 }
 
 /**
  * 여러 거래를 한 번에 수정하는 Server Action (Batch Edit)
- * - category, isExcluded만 변경 → 잔액 보정 없음
- * - amount 포함 시 → 구 금액과의 차액만큼 계좌 잔액 보정 (prisma.$transaction)
+ * - category, categoryId, isExcluded, description, amount를 변경 (prisma.$transaction)
+ * - 잔액 보정 없음 (amount 변경 포함)
  */
 export async function bulkUpdateTransactions(
   userId: string,
