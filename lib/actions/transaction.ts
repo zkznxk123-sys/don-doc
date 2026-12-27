@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { type AppRole } from '@/lib/roles'
 import { canManageTransaction } from './transactions/permissions'
 import { upsertCategoryPreference } from './preferences'
+import { buildBulkUpdateData } from './transactions/_bulk-update-data'
 import { computeTransactionMask } from '@/lib/transaction-mask'
 
 // ━━ 추출된 모듈 (외부 import 경로 변경 필요) ━━
@@ -223,15 +224,7 @@ export async function bulkUpdateTransactions(
     })
 
     await prisma.$transaction(
-      eligible.map(u => {
-        const data: Record<string, unknown> = {}
-        if (u.category    !== undefined) data.category    = u.category
-        if (u.categoryId  !== undefined) data.categoryId  = u.categoryId ?? null
-        if (u.isExcluded  !== undefined) data.isExcluded  = u.isExcluded
-        if (u.description !== undefined) data.description = u.description
-        if (u.amount      !== undefined) data.amount      = u.amount
-        return prisma.transaction.update({ where: { id: u.id }, data })
-      })
+      eligible.map(u => prisma.transaction.update({ where: { id: u.id }, data: buildBulkUpdateData(u) }))
     )
 
     // 학습 저장 — 편집모드 일괄 카테고리 변경도 (가맹점→카테고리) 기억 (2026-08-10, 주 경로).
