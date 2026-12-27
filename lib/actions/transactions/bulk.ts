@@ -113,13 +113,15 @@ export async function createManyTransactions(
 
   const actor = await resolveSyncActor(familyId, options?.ownerUserId)
   if (!actor || actor.uploaderId !== userId) return { success: false, error: 'Unauthorized' }
+  // 거래·결제수단 계좌·중복 해시는 명의자 기준. 업로더는 UploadBatch.userId에만 남는다(대리 업로드, 2026-12-27).
+  const txOwnerId = actor.ownerUserId
 
   try {
     // ── 1. 계좌명 → accountId 매핑 (고유 이름별 find/create) ──
     const accountNameMap = new Map<string, string>() // name → id
     const uniqueNames = Array.from(new Set(rows.map(r => r.accountName?.trim() || '기본 계좌')))
     for (const name of uniqueNames) {
-      accountNameMap.set(name, await findOrCreateTransactionAccount(name, familyId, userId))
+      accountNameMap.set(name, await findOrCreateTransactionAccount(name, familyId, txOwnerId))
     }
 
     // ── 2. originalHash 생성 (업로드 배치 내 중복도 제거) ──
@@ -128,7 +130,7 @@ export async function createManyTransactions(
     const rowsWithHash: RowWithHash[] = []
     for (const r of rows) {
       const acctName = r.accountName?.trim() || '기본 계좌'
-      const hash = generateOriginalHash(userId, r.date, r.amount, r.description || r.category, acctName)
+      const hash = generateOriginalHash(txOwnerId, r.date, r.amount, r.description || r.category, acctName)
       if (seenInBatch.has(hash)) continue
       seenInBatch.add(hash)
       rowsWithHash.push({ ...r, _accountName: acctName, _originalHash: hash })
@@ -212,7 +214,7 @@ export async function createManyTransactions(
           category: row.category,
           categoryId: row.categoryId ?? null,
           visibility: row.visibility,
-          userId,
+          userId: txOwnerId,
           accountId: accountNameMap.get(row._accountName)!,
           originalHash: row._originalHash,
           uploadBatchId: batch.id,
@@ -266,10 +268,20 @@ export async function createManyTransactions(
  */
 export async function checkTransactionDuplicates(
   userId: string,
-  rows: Array<{ date: string; amount: number; description: string; accountName?: string }>
+  rows: Array<{ date: string; amount: number; description: string; accountName?: string }>,
+  ownerUserId?: string
 ): Promise<boolean[]> {
+  // 대리 업로드면 명의자 기준 해시로 확인 — 명의자는 같은 가족 구성원이어야 한다.
+  let hashUserId = userId
+  if (ownerUserId && ownerUserId !== userId) {
+    const me = await getAuthUser()
+    if (!me?.familyId || me.id !== userId) return rows.map(() => false)
+    const actor = await resolveSyncActor(me.familyId, ownerUserId)
+    if (!actor) return rows.map(() => false)
+    hashUserId = actor.ownerUserId
+  }
   const hashes = rows.map(r =>
-    generateOriginalHash(userId, r.date, r.amount, r.description, r.accountName?.trim() || '기본 계좌')
+    generateOriginalHash(hashUserId, r.date, r.amount, r.description, r.accountName?.trim() || '기본 계좌')
   )
   const existing = await prisma.transaction.findMany({
     where: { originalHash: { in: hashes } },

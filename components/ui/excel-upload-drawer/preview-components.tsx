@@ -268,7 +268,7 @@ export function AccountBalanceDiff({
     <div className="mt-1 space-y-2">
       {owners.length > 1 && (
         <div className="flex items-center justify-between gap-2 px-0.5">
-          <span className="text-[11px] text-muted-foreground">이 파일의 자산 명의자</span>
+          <span className="text-[11px] text-muted-foreground">이 파일의 명의자 (거래·자산)</span>
           <select
             value={ownerUserId}
             onChange={e => onOwnerChange(e.target.value)}

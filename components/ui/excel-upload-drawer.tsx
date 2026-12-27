@@ -112,7 +112,7 @@ export function ExcelUploadDrawer({ isOpen, onClose, onSuccess, userId, familyId
   const [syncPlan, setSyncPlan] = useState<BalanceSyncPlan | null>(null)
   const [syncPlanLoading, setSyncPlanLoading] = useState(false)
   const [syncOwners, setSyncOwners] = useState<SyncOwnerOption[]>([])
-  // 이 파일의 자산 명의자 — 기본은 업로더. 배우자 파일을 대신 올릴 때 바꾼다.
+  // 이 파일의 명의자(거래+자산 모드에서 거래·자산 모두) — 기본은 업로더. 배우자 파일을 대신 올릴 때 바꾼다.
   const [sourceOwnerId, setSourceOwnerId] = useState<string>(userId)
   // 사용자가 미리보기에서 고른 행별 결정 (excelName → 결정)
   const [syncDecisions, setSyncDecisions] = useState<Record<string, SyncDecisionInput>>({})
@@ -197,7 +197,9 @@ export function ExcelUploadDrawer({ isOpen, onClose, onSuccess, userId, familyId
           amount: r.amount,
           description: r.description,
           accountName: r.accountName || r._paymentMethod || '기본 계좌',
-        }))
+        })),
+        // 거래+자산 모드에서 명의자를 바꿨으면 그 명의자 기준으로 중복 확인 (서버 등록 기준과 동일)
+        uploadMode === 'both' ? sourceOwnerId : undefined
       )
       // parsedRows 기준 중복 키 세트 구성 → 전체 rows에 반영
       const dupKeySet = new Set<string>()
@@ -264,7 +266,7 @@ export function ExcelUploadDrawer({ isOpen, onClose, onSuccess, userId, familyId
         setAiStatus('error')
       }
     }
-  }, [userId])
+  }, [userId, uploadMode, sourceOwnerId])
 
   // ── 파일 파싱 ──
   const processFile = useCallback((file: File) => {
