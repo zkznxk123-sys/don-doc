@@ -63,7 +63,7 @@ components/
   ui/               # 공용 UI
     transaction-drawer.tsx   # 거래 개별수정
     trade-drawer.tsx         # 매매 기록 (viz 토큰 사용)
-    excel-upload-drawer.tsx  # 본체 (<1,000줄)
+    excel-upload-drawer.tsx  # 본체 (~1,070줄 — 분할은 #35 불일치 수정 후)
     excel-upload-drawer/     # 서브모듈 — parsers·preview-components(DetectionBadge·ImagePreExtractPanel 등)
     account-drawer.tsx
   layout/
